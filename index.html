@@ -9,6 +9,7 @@ body{font-family:system-ui,sans-serif;margin:0;background:#fff8ec;color:#17202a}
 h1{font-size:42px;line-height:1.05;margin:.2em 0}.card{background:#fff;border:1px solid #ead9b0;border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 4px 20px #0001}
 input,textarea,button,select{width:100%;padding:13px;margin:6px 0;border-radius:12px;border:1px solid #ccc;box-sizing:border-box;font-size:16px;background:#fff}
 button{background:#087f5b;color:#fff;border:0;font-weight:700;cursor:pointer}button.alt{background:#e9f5ef;color:#075e43}button.warn{background:#fff3cd;color:#7a5200}button.danger{background:#fdecec;color:#9b1c1c}
+a.btn{display:block;text-align:center;text-decoration:none;background:#087f5b;color:#fff;font-weight:700;padding:13px;margin:6px 0;border-radius:12px;font-size:16px;box-sizing:border-box}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:130px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .big{font-size:26px;font-weight:800}.muted{color:#667}.debt{border-top:1px solid #eee;padding:14px 0}.tag{background:#ffe8a3;padding:2px 8px;border-radius:99px;font-size:13px;font-weight:700}
 .tag.late{background:#ffd6d6}.tag.soon{background:#ffe8a3}.tag.paid{background:#c9f2dd}.tag.today{background:#ffd9a8}
@@ -23,9 +24,9 @@ label{font-size:14px;font-weight:700;color:#445}.alert{background:#fff3cd;border
 <p><b>Grátis até 2 registos abertos.</b> Pro ilimitado: <b>200 MT/mês</b> por M-Pesa, activação manual.</p></header>
 
 <section class="card" id="installCard"><h2>📱 Instalar no telemóvel</h2>
-<p>Instala a Cobrança Certa como aplicativo no Android: abre pelo ícone no ecrã inicial, sem procurar o link.</p>
-<button id="installBtn" hidden>Instalar app</button>
-<p class="muted" id="installHelp">Se o botão não aparecer: no <b>Chrome</b>, toca nos <b>três pontos ⋮</b> (canto superior direito) → <b>Adicionar ao ecrã inicial</b> (ou <b>Instalar app</b>) → <b>Instalar</b>.</p>
+<p>Descarrega o aplicativo Android da Cobrança Certa: abre pelo ícone no ecrã inicial, sem procurar o link.</p>
+<a class="btn" id="installBtn" href="cobranca-certa.apk" download>⬇️ Instalar app (APK Android)</a>
+<p class="muted" id="installHelp"><b>Como instalar:</b> 1) Toca no botão e aguarda o download terminar. 2) Abre o ficheiro <b>cobranca-certa.apk</b> descarregado. 3) Se o Android pedir autorização, toca em <b>Definições</b> e permite <b>instalar apps desconhecidas</b> para o Chrome/navegador, volta atrás e toca em <b>Instalar</b>. Se aparecer um aviso do Play Protect, confirma que descarregaste deste site e escolhe <b>Instalar mesmo assim</b>. Android 7 ou superior; no iPhone usa esta página no navegador.</p>
 <p id="installMsg" class="muted"></p></section>
 
 <section class="card" id="auth"><h2>Entrar / criar conta</h2>
@@ -219,15 +220,11 @@ async function shareReceipt(){let t=lastReceipt.client+'\n\n'+lastReceipt.owner;
 async function copyReceipt(){await navigator.clipboard.writeText(lastReceipt.client+'\n\n'+lastReceipt.owner);alert('Recibos copiados.')}
 function downloadReceipt(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lastReceipt.client+'\n\n'+lastReceipt.owner],{type:'text/plain'}));a.download='recibo-'+lastReceipt.receipt+'.txt';a.click()}
 applyType();load();
-/* PWA: instalar no Android + service worker (só app shell, sem dados) */
-let deferredInstall=null;
+/* Instalação Android: botão descarrega cobranca-certa.apk (relativo).
+   Service worker só app shell, sem dados. */
 const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
 if(standalone)installCard.hidden=true;
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;installBtn.hidden=false;installHelp.hidden=true});
-installBtn.onclick=async()=>{if(!deferredInstall)return;deferredInstall.prompt();
- let choice=await deferredInstall.userChoice;deferredInstall=null;installBtn.hidden=true;
- installMsg.textContent=choice.outcome==='accepted'?'A instalar… o ícone vai aparecer no ecrã inicial ✅':'Instalação cancelada. Podes instalar depois pelos três pontos ⋮ do Chrome.'};
-addEventListener('appinstalled',()=>{installCard.hidden=true});
+installBtn.onclick=()=>{installMsg.textContent='A descarregar cobranca-certa.apk… quando terminar, abre o ficheiro e toca em Instalar.'};
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))
  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script></body></html>
