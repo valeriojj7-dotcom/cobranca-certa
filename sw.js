@@ -2,7 +2,7 @@
    Cache ONLY the public app shell. Never cache Supabase API/Auth responses,
    user data, payment confirmations or any cross-origin request except the
    public Supabase JS library. */
-const CACHE = 'cobranca-certa-shell-v2';
+const CACHE = 'cobranca-certa-shell-v3';
 const SHELL = [
   './',
   './index.html',

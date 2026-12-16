@@ -24,9 +24,10 @@ label{font-size:14px;font-weight:700;color:#445}.alert{background:#fff3cd;border
 <p><b>Grátis até 2 registos abertos.</b> Pro ilimitado: <b>200 MT/mês</b> por M-Pesa, activação manual.</p></header>
 
 <section class="card" id="installCard"><h2>📱 Instalar no telemóvel</h2>
-<p>Descarrega o aplicativo Android da Cobrança Certa: abre pelo ícone no ecrã inicial, sem procurar o link.</p>
+<p id="installIntro">Descarrega o aplicativo Android da Cobrança Certa: abre pelo ícone no ecrã inicial, sem procurar o link.</p>
 <a class="btn" id="installBtn" href="cobranca-certa.apk" download>⬇️ Instalar app (APK Android)</a>
-<p class="muted" id="installHelp"><b>Como instalar:</b> 1) Toca no botão e aguarda o download terminar. 2) Abre o ficheiro <b>cobranca-certa.apk</b> descarregado. 3) Se o Android pedir autorização, toca em <b>Definições</b> e permite <b>instalar apps desconhecidas</b> para o Chrome/navegador, volta atrás e toca em <b>Instalar</b>. Se aparecer um aviso do Play Protect, confirma que descarregaste deste site e escolhe <b>Instalar mesmo assim</b>. Android 7 ou superior; no iPhone usa esta página no navegador.</p>
+<p class="muted" id="installHelp"><b>Como instalar:</b> 1) Toca no botão e aguarda o download terminar. 2) Abre o ficheiro <b>cobranca-certa.apk</b> descarregado. 3) Se o Android pedir autorização, toca em <b>Definições</b> e permite <b>instalar apps desconhecidas</b> para o Chrome/navegador, volta atrás e toca em <b>Instalar</b>. Se aparecer um aviso do Play Protect, confirma que descarregaste deste site e escolhe <b>Instalar mesmo assim</b>. Android 7 ou superior.</p>
+<p class="muted" id="iosHelp" hidden><b>iPhone/iPad:</b> abre esta página no <b>Safari</b>, toca em <b>Partilhar</b> (quadrado com seta ↑), escolhe <b>Adicionar ao ecrã inicial</b> e confirma <b>Adicionar</b>. Fica um ícone da Cobrança Certa no ecrã inicial e abre como app, sem barra do navegador. Precisa de internet e login; não é um ficheiro IPA/App Store.</p>
 <p id="installMsg" class="muted"></p></section>
 
 <section class="card" id="auth"><h2>Entrar / criar conta</h2>
@@ -223,8 +224,13 @@ applyType();load();
 /* Instalação Android: botão descarrega cobranca-certa.apk (relativo).
    Service worker só app shell, sem dados. */
 const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 if(standalone)installCard.hidden=true;
-installBtn.onclick=()=>{installMsg.textContent='A descarregar cobranca-certa.apk… quando terminar, abre o ficheiro e toca em Instalar.'};
+if(isIOS){installIntro.textContent='Instala a Cobrança Certa no iPhone/iPad pelo Safari: fica com ícone no ecrã inicial e abre como app.';
+ installBtn.removeAttribute('href');installBtn.removeAttribute('download');installBtn.textContent='📲 Instalar no iPhone/iPad';
+ installHelp.hidden=true;iosHelp.hidden=false;
+ installBtn.onclick=e=>{e.preventDefault();installMsg.innerHTML='No <b>Safari</b>: toca em <b>Partilhar ↑</b> → <b>Adicionar ao ecrã inicial</b> → <b>Adicionar</b>.';iosHelp.scrollIntoView({behavior:'smooth',block:'center'})};}
+else installBtn.onclick=()=>{installMsg.textContent='A descarregar cobranca-certa.apk… quando terminar, abre o ficheiro e toca em Instalar.'};
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))
  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script></body></html>
