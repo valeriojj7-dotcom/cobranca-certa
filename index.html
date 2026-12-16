@@ -76,6 +76,10 @@ label{font-size:14px;font-weight:700;color:#445}.alert{background:#fff3cd;border
 <div class="row"><button class="alt" onclick="copyReceipt()">Copiar</button><button class="alt" onclick="downloadReceipt()">Descarregar</button><button class="alt" onclick="window.print()">Imprimir / PDF</button></div>
 <button class="alt" onclick="receiptDlg.close()">Fechar</button></dialog>
 
+<dialog id="delDlg"><h3>Apagar registo?</h3><p id="delInfo" class="muted"></p>
+<p>Esta acção apaga o registo e os pagamentos ligados a ele. Não dá para desfazer.</p>
+<button class="danger" onclick="confirmDel()">Sim, apagar</button><button class="alt" onclick="delDlg.close()">Cancelar</button></dialog>
+
 <script>
 const sb=supabase.createClient("https://oztzipuidkwetrpswihq.supabase.co","sb_publishable_4mHu848FMtq8K-4_BHQjLg_XUXhSDxv");
 const TYPES={
@@ -87,17 +91,27 @@ const TYPES={
  arrendamento:{label:'🏠 Arrendamento',client:'Inquilino',amount:'Renda MT',route:'Casa / compartimento',guardian:false,recurring:true,form:'Novo inquilino / renda',list:'Inquilinos e rendas',note:'Renda mensal'},
  servicos:{label:'🛠️ Serviços',client:'Cliente',amount:'Valor MT',route:'Serviço / local',guardian:false,recurring:false,form:'Novo serviço',list:'Serviços a cobrar',note:'Serviço prestado'},
  outro:{label:'✨ Outro',client:'Cliente',amount:'Valor MT',route:'Detalhe',guardian:false,recurring:false,form:'Novo registo',list:'Registos',note:'Cobrança'}};
-let user=null,debts=[],filter='open',payId=null,profile=null,type=localStorage.cc_type||'transporte',lastReceipt=null;
+let user=null,debts=[],filter='open',payId=null,delId=null,profile=null,type=localStorage.cc_type||'transporte',lastReceipt=null;
 const $=id=>document.getElementById(id),mt=v=>Number(v||0).toLocaleString('pt-MZ')+' MT';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const dstr=d=>d.toISOString().slice(0,10),todayD=()=>{let d=new Date();d.setHours(0,0,0,0);return d};
+const dstr=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),todayD=()=>{let d=new Date();d.setHours(0,0,0,0);return d};
 const thisPeriod=()=>dstr(todayD()).slice(0,7);
 function dueDate(period,day){if(!period||!day)return null;let[y,m]=period.split('-').map(Number);let last=new Date(y,m,0).getDate();return dstr(new Date(y,m-1,Math.min(+day,last)))}
 function daysTo(d){if(!d.due_date)return 999;return Math.round((new Date(d.due_date+'T00:00')-todayD())/864e5)}
 function state(d){if(+d.paid>=+d.amount)return'paid';let n=daysTo(d);if(n<0)return'late';if(n===0)return'today';if(n<=2)return'soon';return'open'}
 function stateLabel(d){let n=daysTo(d);if(state(d)==='paid')return'✅ Pago';if(n===-1)return'🔴 1 dia após vencido';if(n<0)return'🔴 Atrasado '+(-n)+' dias';if(n===0)return'🟠 Vence hoje';if(n===1)return'🟡 Falta 1 dia';if(n===2)return'🟡 Faltam 2 dias';return'Em aberto'}
-async function signUp(){let{error}=await sb.auth.signUp({email:email.value,password:password.value});authMsg.textContent=error?error.message:'Conta criada. Confirma o email se for pedido e entra.'}
-async function signIn(){let{error}=await sb.auth.signInWithPassword({email:email.value,password:password.value});authMsg.textContent=error?error.message:'';load()}
+const errPT=e=>{let m=(e&&e.message)||String(e||'');let l=m.toLowerCase();
+if(l.includes('duplicate')||l.includes('unique')||l.includes('already exists'))return'Já existe um registo igual para este cliente neste mês. Verifica a lista antes de registar outra vez.';
+if(l.includes('limite grátis'))return m;
+if(l.includes('invalid login'))return'Email ou palavra-passe incorrectos.';
+if(l.includes('email not confirmed'))return'Confirma primeiro o email que te enviámos e depois entra.';
+if(l.includes('user already registered'))return'Este email já tem conta. Toca em Entrar.';
+if(l.includes('password'))return'A palavra-passe deve ter pelo menos 6 caracteres.';
+if(l.includes('row-level security')||l.includes('permission'))return'Sem permissão para esta acção. Sai e entra outra vez.';
+if(l.includes('failed to fetch')||l.includes('network'))return'Sem ligação à internet. Verifica os dados e tenta outra vez.';
+return m||'Algo correu mal. Tenta outra vez.'};
+async function signUp(){let{error}=await sb.auth.signUp({email:email.value,password:password.value});authMsg.textContent=error?errPT(error):'Conta criada. Confirma o email se for pedido e entra.'}
+async function signIn(){let{error}=await sb.auth.signInWithPassword({email:email.value,password:password.value});authMsg.textContent=error?errPT(error):'';load()}
 async function google(){await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.href}})}
 async function logout(){await sb.auth.signOut();location.reload()}
 function buildTabs(){typeTabs.innerHTML=Object.entries(TYPES).map(([k,v])=>`<button class="${k===type?'on':'alt'}" onclick="setType('${k}')">${v.label}</button>`).join('')}
@@ -112,21 +126,21 @@ async function load(){let{data}=await sb.auth.getUser();user=data.user;auth.hidd
  plan.textContent=profile?.pro_until&&new Date(profile.pro_until)>new Date()?'Plano Pro activo até '+profile.pro_until.slice(0,10):'Plano grátis: até 2 registos abertos. Pro 200 MT/mês ilimitado.';
  applyType();
  let d=await sb.from('cc_debts').select('*').order('due_date',{ascending:true});
- if(d.error){msg.textContent='Base de dados em preparação: '+d.error.message;return}debts=d.data||[];render()}
-async function saveProfile(){let{error}=await sb.from('cc_profiles').update({business_name:business.value,business_type:type}).eq('id',user.id);msg.textContent=error?error.message:'Negócio guardado ✅'}
+ if(d.error){msg.textContent='Base de dados em preparação: '+errPT(d.error);return}debts=d.data||[];render()}
+async function saveProfile(){let{error}=await sb.from('cc_profiles').update({business_name:business.value,business_type:type}).eq('id',user.id);msg.textContent=error?errPT(error):'Negócio guardado ✅'}
 async function addDebt(){if(!client.value||!amount.value)return msg.textContent='Preenche nome e valor.';
  let per=period.value||thisPeriod(),day=+dueDay.value||null;
  let row={owner:user.id,business_type:type,client:client.value.trim(),guardian:guardian.value.trim(),whatsapp:whats.value.trim(),route_school:route.value.trim(),
  amount:+amount.value,due_day:day,period:per,due_date:dueDate(per,day),recurring:recurring.checked,note:note.value.trim()||TYPES[type].note+' '+per};
  let{error}=await sb.from('cc_debts').insert(row);
- msg.textContent=error?error.message:'Registado ✅';if(!error){client.value=guardian.value=whats.value=route.value=amount.value=note.value='';load()}}
+ msg.textContent=error?errPT(error):'Registado ✅';if(!error){client.value=guardian.value=whats.value=route.value=amount.value=note.value='';load()}}
 async function generateMonthly(){let per=period.value||thisPeriod();
  let base={};debts.filter(d=>(d.business_type||'outro')===type&&d.recurring).forEach(d=>{let k=(d.client+'|'+d.whatsapp).toLowerCase();if(!base[k]||d.period>base[k].period)base[k]=d});
  let rows=Object.values(base).filter(d=>d.period!==per&&!debts.some(x=>x.period===per&&x.client===d.client&&x.whatsapp===d.whatsapp&&(x.business_type||'outro')===type))
   .map(d=>({owner:user.id,business_type:type,client:d.client,guardian:d.guardian||'',whatsapp:d.whatsapp,route_school:d.route_school||'',amount:d.amount,due_day:d.due_day,period:per,due_date:dueDate(per,d.due_day),recurring:true,note:(TYPES[type].note)+' '+per}));
  if(!rows.length)return msg.textContent='Nada novo para gerar neste mês (já gerado ou sem clientes mensais).';
  let{error}=await sb.from('cc_debts').insert(rows);
- msg.textContent=error?error.message:rows.length+' mensalidade(s) gerada(s) para '+per+' ✅';if(!error)load()}
+ msg.textContent=error?errPT(error):rows.length+' mensalidade(s) gerada(s) para '+per+' ✅';if(!error)load()}
 function setFilter(f){filter=f;render()}
 function render(){[...filters.children].forEach(b=>b.className=b.dataset.f===filter?'on':'alt');
  let mine=debts.filter(d=>(d.business_type||'outro')===type),per=period.value||thisPeriod();
@@ -143,7 +157,8 @@ function render(){[...filters.children].forEach(b=>b.className=b.dataset.f===fil
  ${d.guardian?'Responsável: '+esc(d.guardian)+'<br>':''}${d.route_school?esc(TYPES[type].route)+': '+esc(d.route_school)+'<br>':''}
  Saldo: <b>${mt(d.amount-d.paid)}</b> de ${mt(d.amount)} · mês ${esc(d.period||'—')} · vence ${esc(d.due_date||'—')}<br><span class="muted">${esc(d.note||'')}</span>
  <div class="row"><button onclick="charge('${d.id}')">Cobrar no WhatsApp</button><button class="alt" onclick="openPay('${d.id}')">Recebi pagamento</button><button class="danger" onclick="delDebt('${d.id}')">Apagar</button></div></div>`).join(''):'<p class="muted">Nada aqui. Regista o primeiro cliente acima.</p>'}
-async function delDebt(id){if(!confirm('Apagar este registo?'))return;await sb.from('cc_debts').delete().eq('id',id);load()}
+function delDebt(id){delId=id;let d=debts.find(x=>x.id===id);delInfo.textContent=d?d.client+' · saldo '+mt(d.amount-d.paid)+' · mês '+(d.period||'—'):'';delDlg.showModal()}
+async function confirmDel(){let{error}=await sb.from('cc_debts').delete().eq('id',delId);delDlg.close();if(error){msg.textContent=errPT(error);return}msg.textContent='Registo apagado.';load()}
 function phone(p){p=(p||'').replace(/\D/g,'');if(p.startsWith('258'))return p;if(p.length===9)return'258'+p;return p}
 function charge(id){let d=debts.find(x=>x.id===id),biz=business.value||'Cobrança Certa',n=daysTo(d),who=d.guardian||d.client;
  let quando=n===2?'faltam 2 dias para o vencimento':n===1?'falta 1 dia para o vencimento':n===0?'o vencimento é hoje':n===-1?'o vencimento foi ontem':'está em atraso';
@@ -153,7 +168,7 @@ function openPay(id){payId=id;let d=debts.find(x=>x.id===id);payAmt.value=d.amou
 async function confirmPay(){let d=debts.find(x=>x.id===payId),v=Math.min(+payAmt.value,d.amount-d.paid);if(!v)return;
  let receipt='CC-'+Date.now().toString(36).toUpperCase(),method=payMethod.value;
  let{error}=await sb.from('cc_payments').insert({owner:user.id,debt_id:d.id,amount:v,method,receipt_no:receipt});
- if(error){alert(error.message);return}
+ if(error){alert(errPT(error));return}
  await sb.from('cc_debts').update({paid:+d.paid+v}).eq('id',d.id);payDlg.close();
  let biz=business.value||'Cobrança Certa',saldo=d.amount-d.paid-v,when=new Date().toLocaleString('pt-MZ');
  let clientR=`RECIBO DE CONFIRMAÇÃO DE PAGAMENTO\n${biz}\nRecibo nº: ${receipt}\nData: ${when}\nRecebi de: ${d.guardian||d.client}\nReferente a: ${d.client}${d.route_school?' — '+d.route_school:''}\nMês: ${d.period||'—'} · Método: ${method}\nValor pago: ${mt(v)}\nSaldo restante: ${mt(saldo)}\nObrigado pela confiança!`;
