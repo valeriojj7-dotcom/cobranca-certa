@@ -123,7 +123,10 @@ async function signIn(){let{error}=await sb.auth.signInWithPassword({email:email
 async function google(){await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.href}})}
 async function logout(){await sb.auth.signOut();location.reload()}
 function buildTabs(){typeTabs.innerHTML=Object.entries(TYPES).map(([k,v])=>`<button class="${k===type?'on':'alt'}" onclick="setType('${k}')">${v.label}</button>`).join('')}
-async function setType(k){type=k;localStorage.cc_type=k;applyType();render();if(user)await sb.from('cc_profiles').update({business_type:k}).eq('id',user.id)}
+const typeName=k=>TYPES[k].label.replace(/^\S+\s+/,'');
+async function setType(k){let prev=typeName(type),cur=business.value.trim();type=k;localStorage.cc_type=k;
+ if(!cur||cur===prev)business.value=typeName(k);
+ applyType();render();if(user)await sb.from('cc_profiles').update({business_type:k,business_name:business.value}).eq('id',user.id)}
 function applyType(){let c=TYPES[type];buildTabs();clientLabel.textContent=c.client;amountLabel.textContent=c.amount;formTitle.textContent=c.form;listTitle.textContent=c.list;
  guardianWrap.hidden=!c.guardian;routeWrap.hidden=!c.route;routeLabel.textContent=c.route;recurring.checked=c.recurring;genBtn.hidden=!c.recurring;
  client.placeholder='Nome do '+c.client.toLowerCase()+' *';period.value=period.value||thisPeriod();dueDay.value=dueDay.value||5}
