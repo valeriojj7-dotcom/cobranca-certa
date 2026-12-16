@@ -1,0 +1,67 @@
+<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cobrança Certa — quem te deve, quanto deve</title><meta name="description" content="Controla fiado, cobra pelo WhatsApp e envia recibo. Grátis até 2 dívidas abertas. Pro 149 MT/mês.">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>body{font-family:system-ui,sans-serif;margin:0;background:#fff8ec;color:#17202a}main{max-width:760px;margin:auto;padding:20px}h1{font-size:42px;line-height:1.05}.card{background:#fff;border:1px solid #ead9b0;border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 4px 20px #0001}input,textarea,button,select{width:100%;padding:13px;margin:6px 0;border-radius:12px;border:1px solid #ccc;box-sizing:border-box;font-size:16px}button{background:#087f5b;color:#fff;border:0;font-weight:700;cursor:pointer}button.alt{background:#e9f5ef;color:#075e43}.row{display:flex;gap:8px}.row>*{flex:1}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.big{font-size:26px;font-weight:800}.muted{color:#667}.debt{border-top:1px solid #eee;padding:12px 0}.tag{background:#ffe8a3;padding:2px 8px;border-radius:99px;font-size:13px}dialog{border:0;border-radius:18px;max-width:92vw;width:480px}</style></head>
+<body><main>
+<header><p>🧾 Para vendedores em Moçambique</p><h1>Cobrança Certa</h1><p class="big">Quem te deve, quanto deve e cobrança pelo WhatsApp.</p>
+<p>Nunca mais percas dinheiro por esquecer um fiado. Regista em segundos, cobra com um toque e envia recibo profissional.</p>
+<p><b>Grátis até 2 dívidas abertas.</b> Pro ilimitado: <b>149 MT/mês</b> por M-Pesa/e-Mola, activação manual.</p></header>
+
+<section class="card" id="auth"><h2>Entrar / criar conta</h2>
+<input id="email" type="email" placeholder="Email"><input id="password" type="password" placeholder="Palavra-passe">
+<div class="row"><button onclick="signIn()">Entrar</button><button class="alt" onclick="signUp()">Criar conta</button></div>
+<button class="alt" onclick="google()">Continuar com Google</button><p id="authMsg" class="muted"></p></section>
+
+<section id="app" hidden>
+<div class="card"><div class="row"><input id="business" placeholder="Nome do teu negócio"><button onclick="saveProfile()">Guardar</button></div>
+<p id="plan" class="muted"></p><button class="alt" onclick="logout()">Sair</button></div>
+<div class="grid" id="summary"></div>
+<section class="card"><h2>Nova dívida</h2><input id="client" placeholder="Nome do cliente *"><input id="whats" placeholder="WhatsApp ex: 84 123 4567">
+<div class="row"><input id="amount" type="number" min="1" placeholder="Valor MT *"><input id="due" type="date"></div>
+<textarea id="note" placeholder="Nota: produto/serviço"></textarea><button onclick="addDebt()">Registar dívida</button><p id="msg"></p></section>
+<section class="card"><h2>As minhas dívidas</h2><div class="row">
+<button class="alt" onclick="filter='open';render()">Abertas</button><button class="alt" onclick="filter='today';render()">Hoje</button>
+<button class="alt" onclick="filter='late';render()">Atrasadas</button><button class="alt" onclick="filter='paid';render()">Pagas</button></div>
+<div id="list"></div></section>
+<section class="card"><h2>Pro — 149 MT/mês</h2><p>Paga por M-Pesa/e-Mola para <b>844551612 — Valerio Joao Guilengue</b> e envia o comprovativo para activação manual. O dinheiro das tuas vendas vai sempre directo para ti; a Cobrança Certa não guarda dinheiro.</p></section>
+</section>
+<footer class="muted"><p>Sem lista negra de devedores. Sem promessa de recuperar dívidas. Os teus dados são só teus.</p></footer>
+</main>
+<dialog id="payDlg"><h3>Registar pagamento</h3><input id="payAmt" type="number" min="1" placeholder="Valor recebido MT">
+<button onclick="confirmPay()">Confirmar e gerar recibo</button><button class="alt" onclick="payDlg.close()">Cancelar</button></dialog>
+<script>
+const sb=supabase.createClient("https://oztzipuidkwetrpswihq.supabase.co","sb_publishable_4mHu848FMtq8K-4_BHQjLg_XUXhSDxv");
+let user=null,debts=[],filter='open',payId=null,profile=null;
+const $=id=>document.getElementById(id), mt=v=>Number(v||0).toLocaleString('pt-MZ')+' MT', today=()=>new Date().toISOString().slice(0,10);
+async function signUp(){let{error}=await sb.auth.signUp({email:email.value,password:password.value});authMsg.textContent=error?error.message:'Conta criada. Confirma o email se for pedido e entra.'}
+async function signIn(){let{error}=await sb.auth.signInWithPassword({email:email.value,password:password.value});authMsg.textContent=error?error.message:'';load()}
+async function google(){await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.href}})}
+async function logout(){await sb.auth.signOut();location.reload()}
+async function load(){let{data}=await sb.auth.getUser();user=data.user;auth.hidden=!!user;app.hidden=!user;if(!user)return;
+ await sb.from('cc_profiles').upsert({id:user.id});
+ let p=await sb.from('cc_profiles').select('*').eq('id',user.id).single();profile=p.data;business.value=profile?.business_name||'';
+ plan.textContent=profile?.pro_until&&new Date(profile.pro_until)>new Date()?'Plano Pro activo até '+profile.pro_until.slice(0,10):'Plano grátis: até 2 dívidas abertas.';
+ let d=await sb.from('cc_debts').select('*').order('created_at',{ascending:false});
+ if(d.error){msg.textContent='Base de dados em preparação: '+d.error.message;return} debts=d.data;render()}
+async function saveProfile(){await sb.from('cc_profiles').update({business_name:business.value}).eq('id',user.id);msg.textContent='Negócio guardado.'}
+async function addDebt(){if(!client.value||!amount.value)return msg.textContent='Preenche cliente e valor.';
+ let{error}=await sb.from('cc_debts').insert({owner:user.id,client:client.value,whatsapp:whats.value,amount:amount.value,due_date:due.value||null,note:note.value});
+ msg.textContent=error?error.message:'Dívida registada ✅';if(!error){client.value=whats.value=amount.value=note.value='';load()}}
+function state(d){if(d.paid>=d.amount)return'paid';if(d.due_date&&d.due_date<today())return'late';if(d.due_date===today())return'today';return'open'}
+function render(){let open=debts.filter(d=>d.paid<d.amount),late=open.filter(d=>state(d)==='late'),td=open.filter(d=>state(d)==='today');
+ summary.innerHTML=[['A receber',open.reduce((s,d)=>s+d.amount-d.paid,0)],['Atrasado',late.reduce((s,d)=>s+d.amount-d.paid,0)],['Vence hoje',td.reduce((s,d)=>s+d.amount-d.paid,0)],['Recebido',debts.reduce((s,d)=>s+ +d.paid,0)]].map(x=>`<div class="card"><div class="muted">${x[0]}</div><div class="big">${mt(x[1])}</div></div>`).join('');
+ let rows=debts.filter(d=>filter==='open'?d.paid<d.amount:state(d)===filter);
+ list.innerHTML=rows.length?rows.map(d=>`<div class="debt"><b>${esc(d.client)}</b> <span class="tag">${state(d)}</span><br>Saldo: <b>${mt(d.amount-d.paid)}</b> de ${mt(d.amount)} ${d.due_date?'· vence '+d.due_date:''}<br><span class="muted">${esc(d.note||'')}</span>
+ <div class="row"><button onclick="charge('${d.id}')">Cobrar no WhatsApp</button><button class="alt" onclick="payId='${d.id}';payDlg.showModal()">Recebi pagamento</button></div></div>`).join(''):'<p class="muted">Nada aqui.</p>'}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function phone(p){p=(p||'').replace(/\D/g,'');if(p.startsWith('258'))return p;if(p.length===9)return'258'+p;return p}
+function charge(id){let d=debts.find(x=>x.id===id),biz=business.value||'o meu negócio';
+ let t=`Olá ${d.client}, tudo bem? Sou de ${biz}. Lembro com respeito o valor em aberto de ${mt(d.amount-d.paid)}${d.note?' ('+d.note+')':''}${d.due_date?', combinado para '+d.due_date:''}. Podes pagar hoje ou dizer-me uma data certa? Obrigado pela confiança.\n\n— Criado com Cobrança Certa: controla também os teus fiados grátis.`;
+ open('https://wa.me/'+phone(d.whatsapp)+'?text='+encodeURIComponent(t),'_blank')}
+async function confirmPay(){let d=debts.find(x=>x.id===payId),v=Math.min(+payAmt.value,d.amount-d.paid);if(!v)return;
+ await sb.from('cc_payments').insert({owner:user.id,debt_id:d.id,amount:v});
+ await sb.from('cc_debts').update({paid:+d.paid+v}).eq('id',d.id);payDlg.close();
+ let r=`RECIBO — ${business.value||'Cobrança Certa'}\nRecebi de ${d.client}: ${mt(v)}\nSaldo restante: ${mt(d.amount-d.paid-v)}\nData: ${today()}\nObrigado!`;
+ if(navigator.share)await navigator.share({text:r});else{await navigator.clipboard.writeText(r);alert('Recibo copiado:\n\n'+r)}load()}
+load();
+</script></body></html>
