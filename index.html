@@ -17,7 +17,7 @@ label{font-size:14px;font-weight:700;color:#445}.alert{background:#fff3cd;border
 <header><p>🧾 Para negócios em Moçambique</p><h1>Cobrança Certa</h1>
 <p class="big">Mensalidades e fiado sob controlo. Cobrança pelo WhatsApp e recibo na hora.</p>
 <p>Transporte escolar, loja/banca, salão/barbearia, creche/escola, ginásio, arrendamento e serviços — sem caderno perdido e sem esquecer quem já pagou.</p>
-<p><b>Grátis até 2 registos abertos.</b> Pro ilimitado: <b>200 MT/mês</b> por M-Pesa/e-Mola, activação manual.</p></header>
+<p><b>Grátis até 2 registos abertos.</b> Pro ilimitado: <b>200 MT/mês</b> por M-Pesa, activação manual.</p></header>
 
 <section class="card" id="auth"><h2>Entrar / criar conta</h2>
 <input id="email" type="email" placeholder="Email"><input id="password" type="password" placeholder="Palavra-passe">
@@ -59,7 +59,15 @@ label{font-size:14px;font-weight:700;color:#445}.alert{background:#fff3cd;border
 <button data-f="all" onclick="setFilter('all')">Todos</button></div>
 <div id="list"></div></section>
 
-<section class="card"><h2>Pro — 200 MT/mês</h2><p>Registos ilimitados. Paga por M-Pesa/e-Mola para <b>844551612 — Valerio Joao Guilengue</b> e envia o comprovativo para activação manual. O dinheiro dos teus clientes vai sempre directo para ti; a Cobrança Certa não guarda dinheiro.</p></section>
+<section class="card"><h2>Pro — 200 MT/mês</h2>
+<p>Registos ilimitados. Paga <b>200 MT por M-Pesa</b> para <b>844551612 — Valerio Joao Guilengue</b>.</p>
+<p id="proStatus" class="alert">Plano grátis: até 2 registos abertos.</p>
+<label>Mensagem de confirmação do pagamento M-Pesa</label>
+<textarea id="proConfirmation" rows="5" placeholder="Cola aqui a mensagem completa de confirmação que recebeste do M-Pesa…"></textarea>
+<button onclick="submitProRequest()">Enviar pedido e aprovar no WhatsApp</button>
+<button class="alt" id="proWhatsBtn" onclick="sendProWhats()" hidden>Enviar outra vez no WhatsApp</button>
+<p class="muted">O plano pago só é libertado depois de o Valerio receber a notificação, confirmar o pagamento e aprovar manualmente no WhatsApp. Colar a mensagem aqui não activa o Pro automaticamente.</p>
+<p id="proMsg"></p></section>
 </section>
 <footer class="muted"><p>Sem lista negra. Sem promessa de recuperar dívidas. Os teus dados são só teus.</p></footer>
 </main>
@@ -91,7 +99,7 @@ const TYPES={
  arrendamento:{label:'🏠 Arrendamento',client:'Inquilino',amount:'Renda MT',route:'Casa / compartimento',guardian:false,recurring:true,form:'Novo inquilino / renda',list:'Inquilinos e rendas',note:'Renda mensal'},
  servicos:{label:'🛠️ Serviços',client:'Cliente',amount:'Valor MT',route:'Serviço / local',guardian:false,recurring:false,form:'Novo serviço',list:'Serviços a cobrar',note:'Serviço prestado'},
  outro:{label:'✨ Outro',client:'Cliente',amount:'Valor MT',route:'Detalhe',guardian:false,recurring:false,form:'Novo registo',list:'Registos',note:'Cobrança'}};
-let user=null,debts=[],filter='open',payId=null,delId=null,profile=null,type=localStorage.cc_type||'transporte',lastReceipt=null;
+let user=null,debts=[],filter='open',payId=null,delId=null,profile=null,proRequest=null,type=localStorage.cc_type||'transporte',lastReceipt=null;
 const $=id=>document.getElementById(id),mt=v=>Number(v||0).toLocaleString('pt-MZ')+' MT';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const dstr=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),todayD=()=>{let d=new Date();d.setHours(0,0,0,0);return d};
@@ -124,9 +132,28 @@ async function load(){let{data}=await sb.auth.getUser();user=data.user;auth.hidd
  let p=await sb.from('cc_profiles').select('*').eq('id',user.id).single();profile=p.data;business.value=profile?.business_name||'';
  if(profile?.business_type&&TYPES[profile.business_type])type=profile.business_type;
  plan.textContent=profile?.pro_until&&new Date(profile.pro_until)>new Date()?'Plano Pro activo até '+profile.pro_until.slice(0,10):'Plano grátis: até 2 registos abertos. Pro 200 MT/mês ilimitado.';
+ let pr=await sb.from('cc_pro_requests').select('*').eq('owner',user.id).order('created_at',{ascending:false}).limit(1);
+ proRequest=pr.error?null:(pr.data?.[0]||null);renderPro();
  applyType();
  let d=await sb.from('cc_debts').select('*').order('due_date',{ascending:true});
  if(d.error){msg.textContent='Base de dados em preparação: '+errPT(d.error);return}debts=d.data||[];render()}
+function proActive(){return profile?.pro_until&&new Date(profile.pro_until)>new Date()}
+function renderPro(){let el=$('proStatus'),btn=$('proWhatsBtn');if(!el)return;
+ if(proActive()){el.textContent='✅ Pro aprovado e activo até '+profile.pro_until.slice(0,10)+'. Registos ilimitados.';btn.hidden=true;return}
+ if(proRequest?.status==='pending'){el.textContent='⏳ Pedido Pro pendente de aprovação no WhatsApp. Só será libertado depois de o Valerio confirmar a notificação M-Pesa.';btn.hidden=false;return}
+ if(proRequest?.status==='approved'){el.textContent='✅ Pedido aprovado. Se o Pro ainda não aparecer activo, sai e entra outra vez.';btn.hidden=true;return}
+ if(proRequest?.status==='rejected'){el.textContent='❌ Pedido não aprovado. Confirma o pagamento de 200 MT e envia uma nova mensagem de confirmação.';btn.hidden=true;return}
+ el.textContent='Plano grátis: até 2 registos abertos. Para Pro ilimitado, paga 200 MT por M-Pesa e cola a confirmação abaixo.';btn.hidden=true}
+function proWhatsText(){let conf=(proRequest?.confirmation||proConfirmation.value||'').trim();
+ return `Olá Valerio, sou de ${business.value||profile?.business_name||'meu negócio'} (${user?.email||''}).\nPaguei o plano Pro da Cobrança Certa: 200 MT por M-Pesa para 844551612 — Valerio Joao Guilengue.\nPedido: ${proRequest?.id||'novo'}\n\nMensagem de confirmação do pagamento:\n${conf}\n\nPor favor confirma a notificação recebida e aprova/liberta o meu plano pago. Obrigado.`}
+function sendProWhats(){open('https://wa.me/258844551612?text='+encodeURIComponent(proWhatsText()),'_blank')}
+async function submitProRequest(){let conf=proConfirmation.value.trim();
+ if(conf.length<10)return proMsg.textContent='Cola primeiro a mensagem completa de confirmação do M-Pesa.';
+ if(proRequest?.status==='pending'){proMsg.textContent='Já tens um pedido pendente. A abrir o WhatsApp outra vez…';sendProWhats();return}
+ let row={owner:user.id,business_name:business.value||profile?.business_name||'',email:user.email||'',amount:200,confirmation:conf,status:'pending'};
+ let{data,error}=await sb.from('cc_pro_requests').insert(row).select('*').single();
+ if(error){proMsg.textContent=errPT(error);return}
+ proRequest=data;renderPro();proMsg.textContent='Pedido guardado como pendente ✅ A abrir WhatsApp para aprovação…';sendProWhats()}
 async function saveProfile(){let{error}=await sb.from('cc_profiles').update({business_name:business.value,business_type:type}).eq('id',user.id);msg.textContent=error?errPT(error):'Negócio guardado ✅'}
 async function addDebt(){if(!client.value||!amount.value)return msg.textContent='Preenche nome e valor.';
  let per=period.value||thisPeriod(),day=+dueDay.value||null;
