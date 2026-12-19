@@ -1,0 +1,24 @@
+name: unpack
+on:
+  workflow_dispatch:
+  push:
+    paths: ["cobranca-capa.tgz"]
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descompactar e publicar
+        run: |
+          set -e
+          tar -tzf cobranca-capa.tgz
+          tar -xzf cobranca-capa.tgz --exclude='.github' --exclude='./.github'
+          rm cobranca-capa.tgz
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --stat
+          git diff --cached --quiet || git commit -m "Publicar capa hero/og"
+          git push
